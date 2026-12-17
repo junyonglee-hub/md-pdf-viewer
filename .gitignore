@@ -1,0 +1,5 @@
+# leftovers from rebuilding while the program was running
+*.old.exe
+# build intermediates
+*.pdb
+*.obj

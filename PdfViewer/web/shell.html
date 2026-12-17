@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PDF Viewer</title>
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<div id="bar">
+  <div id="tabs" role="tablist"></div>
+  <button id="newTab" title="New tab (Ctrl+T)" aria-label="New tab">+</button>
+</div>
+<div id="views">
+  <section id="home" class="view">
+    <main>
+      <div class="head"><div class="logo">PDF</div><div><h1>PDF Viewer</h1><p class="sub">Open a PDF, or drag one onto this window.</p></div></div>
+      <button id="open" class="primary">Open file&hellip;</button>
+      <div class="keys">
+        <span><kbd>Ctrl+O</kbd> open</span>
+        <span><kbd>Ctrl+F</kbd> find</span>
+        <span><kbd>Ctrl+T</kbd> new tab</span>
+        <span><kbd>Ctrl+W</kbd> close tab</span>
+        <span><kbd>Ctrl+Tab</kbd> next tab</span>
+        <span><kbd>F11</kbd> full screen</span>
+      </div>
+      <div id="recent"></div>
+    </main>
+  </section>
+</div>
+<div id="drop"><div>Drop PDF files to open them</div></div>
+<script src="shell.js"></script>
+</body>
+</html>

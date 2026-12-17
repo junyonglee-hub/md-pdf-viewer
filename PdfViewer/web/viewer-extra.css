@@ -1,0 +1,59 @@
+/* PDF Viewer changes to the pdf.js viewer (linked from pdfjs/web/viewer.html). Plain CSS only. */
+
+/* ---------- theme: matches the tab strip ---------- */
+:root {
+  --main-color: light-dark(#1f2328, #e8eaed);
+  --body-bg-color: light-dark(#e3e4e8, #1d1e21);
+  --toolbar-bg-color: light-dark(#fbfbfc, #2a2b2f);
+  --toolbar-border-color: light-dark(#dcdee3, #121315);
+  --toolbar-icon-bg-color: light-dark(#40444b, #d3d6db);
+  --toolbar-icon-hover-bg-color: light-dark(#111214, #ffffff);
+  --toolbar-icon-opacity: 1;
+  --toolbar-height: 36px;
+  --toolbar-vertical-padding: 3px;
+  --button-hover-color: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.09));
+  --toggled-btn-bg-color: light-dark(rgb(196 49 75 / 0.12), rgb(240 106 128 / 0.18));
+  --toggled-btn-color: light-dark(#c4314b, #f38598);
+  --toggled-hover-active-btn-color: light-dark(rgb(196 49 75 / 0.2), rgb(240 106 128 / 0.26));
+  --field-color: var(--main-color);
+  --field-bg-color: light-dark(#ffffff, #1f2023);
+  --field-border-color: light-dark(#d4d6db, #45474d);
+  --dropdown-btn-bg-color: light-dark(#eef0f2, #36373c);
+  --separator-color: light-dark(rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+  --progressBar-color: light-dark(#c4314b, #f06a80);
+  --progressBar-blend-color: light-dark(#e98a9b, #a8475a);
+  --doorhanger-bg-color: light-dark(#ffffff, #2f3035);
+  --sidebar-toolbar-bg-color: light-dark(#f3f4f6, #26272b);
+  --scrollbar-color: light-dark(#b9bcc2, #55585f);
+  --scrollbar-bg-color: transparent;
+}
+
+#toolbarContainer .toolbarButton,
+#secondaryToolbar .toolbarButton { border-radius: 6px; }
+#toolbarContainer .verticalToolbarSeparator { margin-inline: 4px; }
+#toolbarContainer input, #scaleSelectContainer, #scaleSelect { border-radius: 6px; }
+#findbar, #secondaryToolbar, .doorHanger, .doorHangerRight { border-radius: 8px; }
+
+/* soft shadow under each page instead of a hard frame */
+.pdfViewer .page .canvasWrapper { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 3px 12px rgb(0 0 0 / 0.08); }
+
+#viewerContainer { scrollbar-width: thin; }
+
+/* ---------- reading-only: no drawing / text / highlight / signature tools, no open/save inside the frame ---------- */
+#editorModeButtons, #editorModeSeparator, #downloadButton, #secondaryOpenFile, #secondaryDownload,
+#viewsManagerAddFileButton { display: none !important; }
+
+/* Print lives in the » menu (and Ctrl+P), not on the toolbar */
+#toolbarViewerRight > :has(> #printButton) { display: none !important; }
+#secondaryToolbarButtonContainer > .visibleMediumView:has(> #secondaryPrint) { display: contents !important; }
+
+/* ---------- added buttons: continuous / page-by-page, fit to width / height ---------- */
+#pvMode, #pvFit { display: flex; height: 100%; align-items: center; gap: 2px; }
+#pvFit { margin-inline-start: 6px; }
+#pvFlow::before { -webkit-mask-image: url(pdfjs/web/images/secondaryToolbarButton-scrollVertical.svg); mask-image: url(pdfjs/web/images/secondaryToolbarButton-scrollVertical.svg); }
+#pvStep::before { -webkit-mask-image: url(pdfjs/web/images/secondaryToolbarButton-scrollPage.svg); mask-image: url(pdfjs/web/images/secondaryToolbarButton-scrollPage.svg); }
+#pvFitWidth::before { -webkit-mask-image: url(icons/fit-width.svg); mask-image: url(icons/fit-width.svg); }
+#pvFitHeight::before { -webkit-mask-image: url(icons/fit-height.svg); mask-image: url(icons/fit-height.svg); }
+
+/* narrow windows: pdf.js hides parts of the toolbar; keep the added buttons, drop the zoom presets list first */
+@media (max-width: 760px) { #pvFit { margin-inline-start: 2px; } }
