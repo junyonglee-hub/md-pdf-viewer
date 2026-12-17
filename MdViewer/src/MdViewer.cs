@@ -34,7 +34,7 @@ namespace MdViewer
             bool newWindow = args.Contains("--new-window");
 
             // A file opened from Explorer goes to a new tab in the window that is already open
-            if (files.Length > 0 && !newWindow && SendToRunningWindow(files)) return;
+            if (files.Length > 0 && !newWindow && HandOver(files)) return;
 
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { } // per-monitor v2
             Application.EnableVisualStyles();
@@ -42,13 +42,36 @@ namespace MdViewer
             Application.Run(new ViewerForm(files));
         }
 
-        static bool SendToRunningWindow(string[] files)
+        static Mutex firstLaunch; // held for the life of the process that opened the first window
+
+        // Selecting several files in Explorer and pressing Enter starts one process per file, all at once.
+        // Only one of them may open a window; the rest wait for that window and hand their files to it.
+        static bool HandOver(string[] files)
+        {
+            if (SendToRunningWindow(files, 300)) return true;      // a window is already open
+            firstLaunch = new Mutex(false, PipeName + "_start");
+            bool first;
+            try { first = firstLaunch.WaitOne(0); } catch (AbandonedMutexException) { first = true; }
+            if (first) return false;                                // this process opens the window
+            return SendToRunningWindow(files, 10000);               // another one is opening it: wait for it
+        }
+
+        static bool SendToRunningWindow(string[] files, int timeoutMs)
         {
             try
             {
                 using (var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out))
                 {
-                    pipe.Connect(400);
+                    var deadline = Environment.TickCount + timeoutMs;
+                    while (true)
+                    {
+                        try { pipe.Connect(Math.Min(250, timeoutMs)); break; }
+                        catch (Exception ex)
+                        {
+                            if (!(ex is TimeoutException || ex is IOException) || Environment.TickCount - deadline >= 0) return false;
+                            Thread.Sleep(50);
+                        }
+                    }
                     AllowSetForegroundWindow(-1);
                     var text = string.Join("\n", files.Select(f => { try { return Path.GetFullPath(f); } catch { return f; } }));
                     var bytes = Encoding.UTF8.GetBytes(text);
@@ -455,7 +478,13 @@ namespace MdViewer
                             BeginInvoke((Action)(() => ReceiveFiles(text)));
                         }
                     }
-                    catch { return; } // another window already owns the pipe, or this one is closing
+                    catch
+                    {
+                        // Another window owns the pipe: check again later, so this window takes over
+                        // when that one closes. Stop when this window is closing.
+                        if (IsDisposed || Disposing) return;
+                        Thread.Sleep(1000);
+                    }
                 }
             });
             t.IsBackground = true;
