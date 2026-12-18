@@ -30,7 +30,16 @@ function makeTabEl(tab) {
   el.querySelector('.close').addEventListener('click', e => { e.stopPropagation(); closeTab(tab); });
   // reorder by dragging
   el.addEventListener('dragstart', e => { dragTab = tab; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-pdfviewer-tab', ''); });
-  el.addEventListener('dragend', () => { dragTab = null; el.classList.remove('dragging'); });
+  el.addEventListener('dragend', e => {
+    dragTab = null; el.classList.remove('dragging');
+    // Let go somewhere that is not the tab strip: the host checks where the pointer is, and if it is
+    // outside the window or well below the tab strip, it opens this PDF in a new window ('detached').
+    if (e.dataTransfer.dropEffect === 'none' && tab.kind === 'pdf' && tabs.length > 1) {
+      let page = 1;
+      try { page = tab.win.PDFViewerApplication.page || 1; } catch (err) { }
+      send({ type: 'tabDragEnd', path: tab.path, page });
+    }
+  });
   el.addEventListener('dragover', e => {
     if (!dragTab || dragTab === tab) return;
     e.preventDefault();
@@ -141,7 +150,7 @@ function openPdf(m) {
   const existing = tabs.find(t => t.kind === 'pdf' && t.path.toLowerCase() === m.path.toLowerCase());
   if (existing && !m.reload) { activate(existing); return; }
 
-  const tab = { id: nextId++, kind: 'pdf', path: m.path, name: m.name, url: m.url };
+  const tab = { id: nextId++, kind: 'pdf', path: m.path, name: m.name, url: m.url, startPage: m.page || 0 };
   const frame = document.createElement('iframe');
   frame.className = 'view';
   frame.dataset.tab = tab.id;
@@ -190,6 +199,7 @@ document.addEventListener('webviewerloaded', e => {
     // remember the choice only when it comes from the user (pdf.js's own menu), not from internal changes
     app.eventBus.on('switchscrollmode', ev => { if (ev.mode === SCROLL.PAGE || ev.mode === SCROLL.VERTICAL) setMode(ev.mode); });
     app.eventBus.on('scalechanging', ev => updateFitButtons(win, ev.presetValue));
+    if (tab.startPage > 1) app.initialBookmark = 'page=' + tab.startPage;  // a detached tab keeps its page
     app.open({ url: tab.url }).catch(() => tab.el.classList.remove('loading'));
   });
 });
@@ -397,6 +407,10 @@ if (host) {
   host.addEventListener('message', e => {
     const m = e.data;
     if (m.type === 'open') openPdf(m);
+    else if (m.type === 'detached') {  // the PDF now lives in a new window: close its tab here
+      const t = tabs.find(x => x.kind === 'pdf' && x.path.toLowerCase() === String(m.path).toLowerCase());
+      if (t) closeTab(t);
+    }
     else if (m.type === 'recent') showRecent(m.items);
     else if (m.type === 'fullscreen') { fullscreen = m.on; document.body.classList.toggle('fullscreen', m.on); }
   });

@@ -31,8 +31,21 @@ namespace PdfViewer
         [STAThread]
         static void Main(string[] args)
         {
-            var files = args.Where(a => a != "--new-window").ToArray();
+            // Options: --new-window, and for a tab dragged out of a window: --page=N --at=X,Y (screen pixels)
+            var files = args.Where(a => !a.StartsWith("--")).ToArray();
             bool newWindow = args.Contains("--new-window");
+            int startPage = 0;
+            Point? at = null;
+            foreach (var a in args)
+            {
+                if (a.StartsWith("--page=")) int.TryParse(a.Substring(7), out startPage);
+                else if (a.StartsWith("--at="))
+                {
+                    var xy = a.Substring(5).Split(',');
+                    int x, y;
+                    if (xy.Length == 2 && int.TryParse(xy[0], out x) && int.TryParse(xy[1], out y)) at = new Point(x, y);
+                }
+            }
 
             // A PDF opened from Explorer goes to a tab in the window that is already open
             if (files.Length > 0 && !newWindow && HandOver(files)) return;
@@ -40,7 +53,7 @@ namespace PdfViewer
             try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { } // per-monitor v2
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new ViewerForm(files));
+            Application.Run(new ViewerForm(files, startPage, at));
         }
 
         static Mutex firstLaunch; // held for the life of the process that opened the first window
@@ -108,9 +121,14 @@ namespace PdfViewer
         bool fullScreen;
         FormWindowState stateBeforeFullScreen;
 
-        public ViewerForm(string[] files)
+        // The page to show first in the first file (a tab dragged out of another window keeps its page)
+        string startPagePath;
+        int startPage;
+
+        public ViewerForm(string[] files, int startPage, Point? at)
         {
             foreach (var f in files) { try { pending.Add(Path.GetFullPath(f)); } catch { } }
+            if (startPage > 1 && pending.Count > 0) { startPagePath = pending[0]; this.startPage = startPage; }
             Text = "PDF Viewer";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             BackColor = SystemDark() ? Color.FromArgb(24, 25, 28) : Color.FromArgb(233, 234, 237);
@@ -118,6 +136,7 @@ namespace PdfViewer
             web.DefaultBackgroundColor = BackColor;
             Controls.Add(web);
             LoadWindowSettings();
+            if (at.HasValue) PlaceAt(at.Value);
 
             HandleCreated += delegate { SetDarkTitleBar(SystemDark()); };
             Load += async delegate { StartPipeServer(); await InitWebView(); };
@@ -237,8 +256,14 @@ namespace PdfViewer
             string token = Guid.NewGuid().ToString("N");
             docTokens[token] = path;
             string url = DocOrigin + token + "/" + Uri.EscapeDataString(Path.GetFileName(path));
-            Post(new Dictionary<string, object> {
-                { "type", "open" }, { "path", path }, { "name", Path.GetFileName(path) }, { "url", url } });
+            var msg = new Dictionary<string, object> {
+                { "type", "open" }, { "path", path }, { "name", Path.GetFileName(path) }, { "url", url } };
+            if (startPagePath != null && string.Equals(path, startPagePath, StringComparison.OrdinalIgnoreCase))
+            {
+                msg["page"] = startPage;
+                startPagePath = null;
+            }
+            Post(msg);
             AddRecent(path);
             SendRecent();
         }
@@ -297,6 +322,35 @@ namespace PdfViewer
             try { Process.Start(Application.ExecutablePath, "--new-window"); } catch { }
         }
 
+        // A tab was let go without landing on the tab strip. If the pointer is outside this window, or well
+        // below the tab strip, the PDF moves to a new window placed where it was dropped.
+        void OnTabDragEnd(string path, int page)
+        {
+            if (path == null || !docTokens.Values.Contains(path, StringComparer.OrdinalIgnoreCase) || !File.Exists(path)) return;
+            Point screen = Cursor.Position;
+            Point client = web.PointToClient(screen);
+            int stripBottom = (int)((38 + 60) * DeviceDpi / 96.0 * web.ZoomFactor);   // tab strip + a margin
+            if (web.ClientRectangle.Contains(client) && client.Y <= stripBottom) return;
+            try
+            {
+                Process.Start(Application.ExecutablePath, "--new-window --page=" + Math.Max(1, page)
+                    + " --at=" + screen.X + "," + screen.Y + " \"" + path + "\"");
+            }
+            catch { return; }
+            Post(new Dictionary<string, object> { { "type", "detached" }, { "path", path } });
+        }
+
+        // Put a window that was dragged out of another one under the pointer, with its tab strip where the tab was let go
+        void PlaceAt(Point p)
+        {
+            WindowState = FormWindowState.Normal;
+            Rectangle wa = Screen.FromPoint(p).WorkingArea;
+            int w = Math.Min(Width, wa.Width), h = Math.Min(Height, wa.Height);
+            int x = Math.Max(wa.Left, Math.Min(p.X - w / 4, wa.Right - w));
+            int y = Math.Max(wa.Top, Math.Min(p.Y - 20, wa.Bottom - h));
+            Bounds = new Rectangle(x, y, w, h);
+        }
+
         // ---------- messages from the page ----------
 
         void Post(object o) { web.CoreWebView2.PostWebMessageAsJson(json.Serialize(o)); }
@@ -343,6 +397,15 @@ namespace PdfViewer
                     Text = currentPath != null ? Path.GetFileName(currentPath) + " - PDF Viewer" : "PDF Viewer";
                     break;
                 case "newWindow": StartNewWindow(); break;
+                case "tabDragEnd":
+                    {
+                        object pg;
+                        int page = 1;
+                        if (m.TryGetValue("page", out pg) && pg != null) int.TryParse(pg.ToString(), out page);
+                        m.TryGetValue("path", out path);
+                        OnTabDragEnd(path as string, page);
+                    }
+                    break;
                 case "closeWindow": Close(); break;
                 case "fullscreen": ToggleFullScreen(); break;
             }

@@ -39,7 +39,7 @@ The app remembers whether you last chose continuous or page by page. Text can be
 | <kbd>Ctrl</kbd>+mouse wheel | Zoom |
 | <kbd>N</kbd> / <kbd>P</kbd>, <kbd>R</kbd> | Next / previous page; rotate (pdf.js's single-key shortcuts) |
 
-Tabs can be reordered by dragging.
+Tabs can be reordered by dragging. Drag a tab out of the window, or down onto the page, to move that PDF into a new window. The new window opens where you let go, at the same page. <kbd>Ctrl</kbd>+<kbd>N</kbd> opens an empty new window.
 
 ## Memory
 
